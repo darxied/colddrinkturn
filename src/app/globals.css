@@ -1,0 +1,82 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Google Fonts: Pacifico (display), Sacramento (script), Inter (body) */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Pacifico&family=Sacramento&display=swap');
+
+@layer base {
+  body {
+    @apply font-sans bg-cola-cream text-cola-black antialiased;
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-cola-gray-light;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-cola-red rounded-full;
+  }
+}
+
+@layer components {
+  /* Coca-Cola inspired wave divider */
+  .cola-wave {
+    position: relative;
+  }
+  .cola-wave::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 0;
+    right: 0;
+    height: 40px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 40'%3E%3Cpath fill='%23FFFFFF' d='M0,20 C240,40 480,0 720,20 C960,40 1200,0 1440,20 L1440,40 L0,40 Z'/%3E%3C/svg%3E") repeat-x;
+    background-size: 1440px 40px;
+  }
+
+  /* Frosted glass card */
+  .glass-card {
+    @apply bg-white/90 backdrop-blur-md rounded-2xl shadow-lg border border-white/20;
+  }
+
+  /*cola accent button */
+  .btn-cola {
+    @apply bg-cola-red text-white font-semibold px-6 py-3 rounded-full
+    shadow-md hover:bg-cola-red-dark active:scale-95
+    transition-all duration-200 ease-out;
+  }
+
+  .btn-cola:disabled {
+    @apply opacity-50 cursor-not-allowed hover:bg-cola-red active:scale-100;
+  }
+
+  /*cola outline button */
+  .btn-cola-outline {
+    @apply border-2 border-cola-red text-cola-red font-semibold px-6 py-3 rounded-full
+    hover:bg-cola-red hover:text-white active:scale-95
+    transition-all duration-200 ease-out;
+  }
+
+  /* Polar bear subtle sparkle for fun */
+  .sparkle {
+    animation: sparkle 1.5s ease-in-out infinite;
+  }
+
+  @keyframes sparkle {
+    0%, 100% { opacity: 0.3; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.2); }
+  }
+}
+
+/* Bubbly background pattern */
+.bg-bubbles {
+  background-image:
+    radial-gradient(circle at 20% 80%, rgba(244,0,9,0.08) 0%, transparent 50%),
+    radial-gradient(circle at 80% 20%, rgba(244,0,9,0.06) 0%, transparent 50%),
+    radial-gradient(circle at 50% 50%, rgba(244,0,9,0.04) 0%, transparent 50%);
+  background-attachment: fixed;
+}
