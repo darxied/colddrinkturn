@@ -18,7 +18,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const entry = getLogEntry(date);
+    const entry = await getLogEntry(date);
     if (!entry || !entry.done) {
       return Response.json(
         { success: false, error: `No completed entry found for ${date}` },
@@ -29,16 +29,17 @@ export async function POST(request: Request) {
     const payer = entry.payer;
 
     // 1. Unmark the log entry
-    setLogEntry({ date, payer, done: false });
+    await setLogEntry({ date, payer, done: false });
 
     // 2. Deduct ₹22 from totals
-    const totals = getTotals();
+    const totals = await getTotals();
     const key = payer as keyof typeof totals;
     totals[key] = Math.max(0, (totals[key] || 0) - DRINK_PRICE);
-    writeMeta("totals", totals);
+    await writeMeta("totals", totals);
 
     // 3. Recalculate streak from remaining completed entries
-    const completed = getAllLogEntries()
+    const allEntries = await getAllLogEntries();
+    const completed = allEntries
       .filter((e) => e.done)
       .sort((a, b) => a.date.localeCompare(b.date)); // oldest first
 
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
       }
     }
 
-    writeMeta("streak", streak);
+    await writeMeta("streak", streak);
 
     return Response.json({ success: true, undone: { date, payer }, totals, streak });
   } catch (err) {

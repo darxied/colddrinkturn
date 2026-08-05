@@ -1,51 +1,18 @@
 /**
- * SQLite storage layer using better-sqlite3.
+ * Redis storage layer using @upstash/redis.
  *
- * Tables:
- *   logs  — (date TEXT PK, payer TEXT, done INT, marked_by TEXT, marked_at TEXT)
- *   meta  — (key TEXT PK, value TEXT)
- *
- * Meta keys:
- *   totals  → JSON { Amir: number, Shafee: number, Raushan: number, Shahid: number }
- *   streak  → JSON { current: number, best: number, lastDate: string }
+ * Keys:
+ *   logs:{date}    — hash  { date, payer, done, markedBy, markedAt }
+ *   meta:totals    — string JSON  { Amir, Shafee, Raushan, Shahid }
+ *   meta:streak    — string JSON  { current, best, lastDate }
  */
 
-import Database from "better-sqlite3";
-import path from "path";
+import { Redis } from "@upstash/redis";
 import { DRINK_PRICE, type Friend } from "./rotation";
 
-// ── DB Singleton ─────────────────────────────────────────
+// ── Redis client ─────────────────────────────────────────
 
-const DB_PATH = path.join(process.cwd(), "data", "colddrinkturn.db");
-
-let _db: Database.Database | null = null;
-
-function db(): Database.Database {
-  if (!_db) {
-    _db = new Database(DB_PATH);
-    _db.pragma("journal_mode = WAL");
-    _db.pragma("foreign_keys = ON");
-    initTables(_db);
-  }
-  return _db;
-}
-
-function initTables(d: Database.Database): void {
-  d.exec(`
-    CREATE TABLE IF NOT EXISTS logs (
-      date      TEXT PRIMARY KEY,
-      payer     TEXT NOT NULL,
-      done      INTEGER NOT NULL DEFAULT 0,
-      marked_by TEXT,
-      marked_at TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS meta (
-      key   TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    );
-  `);
-}
+const redis = Redis.fromEnv();
 
 // ── Types ────────────────────────────────────────────────
 
@@ -70,83 +37,105 @@ export interface StreakData {
   lastDate: string;
 }
 
-// ── Log Entries ──────────────────────────────────────────
+// ── Helpers ──────────────────────────────────────────────
+
+function mkLogKey(date: string): string {
+  return `logs:${date}`;
+}
+
+function mkMetaKey(key: string): string {
+  return `meta:${key}`;
+}
 
 function rowToLog(row: Record<string, unknown>): LogEntry {
   return {
     date: row.date as string,
     payer: row.payer as string,
-    done: !!(row.done as number),
-    markedBy: (row.marked_by as string) || undefined,
-    markedAt: (row.marked_at as string) || undefined,
+    done: !!(row.done as string | number),
+    markedBy: (row.markedBy as string) || undefined,
+    markedAt: (row.markedAt as string) || undefined,
   };
 }
 
-export function getLogEntry(date: string): LogEntry | null {
-  const row = db().prepare("SELECT * FROM logs WHERE date = ?").get(date) as
-    | Record<string, unknown>
-    | undefined;
-  return row ? rowToLog(row) : null;
+// ── Log Entries ──────────────────────────────────────────
+
+export async function getLogEntry(date: string): Promise<LogEntry | null> {
+  const row = await redis.hgetall<Record<string, unknown>>(mkLogKey(date));
+  if (!row || Object.keys(row).length === 0) return null;
+  return rowToLog(row);
 }
 
-export function setLogEntry(entry: LogEntry): void {
-  db()
-    .prepare(
-      `INSERT OR REPLACE INTO logs (date, payer, done, marked_by, marked_at)
-       VALUES (@date, @payer, @done, @marked_by, @marked_at)`
+export async function setLogEntry(entry: LogEntry): Promise<void> {
+  await redis.hset(mkLogKey(entry.date), {
+    date: entry.date,
+    payer: entry.payer,
+    done: entry.done ? 1 : 0,
+    markedBy: entry.markedBy ?? "",
+    markedAt: entry.markedAt ?? "",
+  });
+}
+
+export async function getAllLogEntries(): Promise<LogEntry[]> {
+  const keys = await redis.keys("logs:*");
+  if (keys.length === 0) return [];
+
+  const p = redis.pipeline();
+  keys.forEach((k) => p.hgetall(k));
+  const rows = (await p.exec()) as (Record<string, unknown> | null)[];
+
+  return rows
+    .filter(
+      (row): row is Record<string, unknown> =>
+        row !== null && Object.keys(row).length > 0,
     )
-    .run({
-      date: entry.date,
-      payer: entry.payer,
-      done: entry.done ? 1 : 0,
-      marked_by: entry.markedBy ?? null,
-      marked_at: entry.markedAt ?? null,
-    });
+    .map(rowToLog)
+    .sort((a, b) => b.date.localeCompare(a.date)); // newest first
 }
 
-export function getAllLogEntries(): LogEntry[] {
-  const rows = db()
-    .prepare("SELECT * FROM logs ORDER BY date DESC")
-    .all() as Record<string, unknown>[];
-  return rows.map(rowToLog);
+// ── Meta (Totals & Streaks) ──────────────────────────────
+
+async function readMeta<T>(key: string, fallback: T): Promise<T> {
+  const raw = await redis.get<string>(mkMetaKey(key));
+  if (raw === null || raw === undefined) return fallback;
+  return JSON.parse(raw) as T;
 }
 
-// ── Totals ───────────────────────────────────────────────
-
-function readMeta<T>(key: string, fallback: T): T {
-  const row = db()
-    .prepare("SELECT value FROM meta WHERE key = ?")
-    .get(key) as { value: string } | undefined;
-  return row ? (JSON.parse(row.value) as T) : fallback;
+export async function writeMeta(key: string, value: unknown): Promise<void> {
+  await redis.set(mkMetaKey(key), JSON.stringify(value));
 }
 
-export function writeMeta(key: string, value: unknown): void {
-  db()
-    .prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)")
-    .run(key, JSON.stringify(value));
+export async function getTotals(): Promise<Totals> {
+  return readMeta<Totals>("totals", {
+    Amir: 0,
+    Shafee: 0,
+    Raushan: 0,
+    Shahid: 0,
+  });
 }
 
-export function getTotals(): Totals {
-  return readMeta<Totals>("totals", { Amir: 0, Shafee: 0, Raushan: 0, Shahid: 0 });
-}
-
-export function addToTotal(friend: Friend): Totals {
-  const totals = getTotals();
+export async function addToTotal(friend: Friend): Promise<Totals> {
+  const totals = await getTotals();
   const k = friend as keyof Totals;
   totals[k] = (totals[k] || 0) + DRINK_PRICE;
-  writeMeta("totals", totals);
+  await writeMeta("totals", totals);
   return totals;
 }
 
 // ── Streaks ──────────────────────────────────────────────
 
-export function getStreak(): StreakData {
-  return readMeta<StreakData>("streak", { current: 0, best: 0, lastDate: "" });
+export async function getStreak(): Promise<StreakData> {
+  return readMeta<StreakData>("streak", {
+    current: 0,
+    best: 0,
+    lastDate: "",
+  });
 }
 
-export function updateStreak(date: string): StreakData {
-  const streak = getStreak();
-  const last = streak.lastDate ? new Date(streak.lastDate + "T00:00:00Z") : null;
+export async function updateStreak(date: string): Promise<StreakData> {
+  const streak = await getStreak();
+  const last = streak.lastDate
+    ? new Date(streak.lastDate + "T00:00:00Z")
+    : null;
   const curr = new Date(date + "T00:00:00Z");
 
   if (!last) {
@@ -162,6 +151,6 @@ export function updateStreak(date: string): StreakData {
 
   streak.best = Math.max(streak.best, streak.current);
   streak.lastDate = date;
-  writeMeta("streak", streak);
+  await writeMeta("streak", streak);
   return streak;
 }

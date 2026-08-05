@@ -23,8 +23,8 @@ export async function POST(request: Request) {
     const today = getTodayIST();
     const payer = getTodayPayer();
 
-    // Check if already marked (better-sqlite3 is sync)
-    const existing = getLogEntry(today);
+    // Check if already marked
+    const existing = await getLogEntry(today);
     if (existing?.done) {
       return Response.json(
         { success: false, error: `Already marked as done by ${existing.markedBy}! 🎉` },
@@ -40,9 +40,9 @@ export async function POST(request: Request) {
       markedAt: new Date().toISOString(),
     };
 
-    setLogEntry(entry);
-    const totals = addToTotal(payer);
-    const streak = updateStreak(today);
+    await setLogEntry(entry);
+    const totals = await addToTotal(payer);
+    const streak = await updateStreak(today);
 
     return Response.json({ success: true, entry, totals, streak });
   } catch (err) {

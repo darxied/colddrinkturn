@@ -10,9 +10,9 @@ export async function GET() {
   try {
     const today = getTodayIST();
     const todayPayer = getTodayPayer();
-    const entries = getAllLogEntries();
-    const totals = getTotals();
-    const streak = getStreak();
+    const entries = await getAllLogEntries();
+    const totals = await getTotals();
+    const streak = await getStreak();
     const upcoming = getUpcomingRotation(today, 7);
 
     return Response.json({

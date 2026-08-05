@@ -34,5 +34,5 @@ export async function GET() {
 // Cron also sends POST; just route to the same handler
 export const POST = GET;
 
-// Must run on Node.js runtime for better-sqlite3 compatibility
+// Must run on Node.js runtime
 export const runtime = "nodejs";

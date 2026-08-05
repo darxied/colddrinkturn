@@ -9,16 +9,16 @@ import MarkDoneClient from "@/components/MarkDoneClient";
 // Force dynamic — data depends on the current day
 export const dynamic = "force-dynamic";
 
-export default function HomePage() {
+export default async function HomePage() {
   const today = getTodayIST();
   const todayPayer = getTodayPayer();
-  const todayLog = getLogEntry(today);
+  const todayLog = await getLogEntry(today);
   const isTodayDone = todayLog?.done ?? false;
 
   const upcoming = getUpcomingRotation(today, 7);
-  const entries = getAllLogEntries();
-  const totals = getTotals();
-  const streak = getStreak();
+  const entries = await getAllLogEntries();
+  const totals = await getTotals();
+  const streak = await getStreak();
 
   return (
     <main className="min-h-screen bg-cola-cream pb-20">
