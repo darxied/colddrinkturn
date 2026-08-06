@@ -4,7 +4,7 @@ import { sendTelegramMessage, buildReminderMessage } from "@/lib/telegram";
 /**
  * GET /api/remind
  *
- * Triggered by Vercel Cron daily at 9:30 PM IST (16:00 UTC).
+ * Triggered by Vercel Cron daily at 9:00 PM IST (15:30 UTC).
  * Computes today's payer and sends a Telegram message to the group.
  * Also callable manually via browser for testing.
  */
