@@ -98,13 +98,17 @@ export async function getAllLogEntries(): Promise<LogEntry[]> {
 // ── Meta (Totals & Streaks) ──────────────────────────────
 
 async function readMeta<T>(key: string, fallback: T): Promise<T> {
-  const raw = await redis.get<string>(mkMetaKey(key));
-  if (raw === null || raw === undefined) return fallback;
-  return JSON.parse(raw) as T;
+  const raw = await redis.get<T>(mkMetaKey(key));
+
+  if (raw === null || raw === undefined) {
+    return fallback;
+  }
+
+  return raw;
 }
 
 export async function writeMeta(key: string, value: unknown): Promise<void> {
-  await redis.set(mkMetaKey(key), JSON.stringify(value));
+  await redis.set(mkMetaKey(key), value);
 }
 
 export async function getTotals(): Promise<Totals> {
