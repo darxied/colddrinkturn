@@ -6,22 +6,31 @@ interface HeroSectionProps {
   doneByName?: string;
 }
 
+const BUBBLES = [
+  { size: 64, left: "10%", top: "20%", delay: "0s", duration: "3.5s" },
+  { size: 96, left: "75%", top: "15%", delay: "0.7s", duration: "4.2s" },
+  { size: 48, left: "25%", top: "65%", delay: "1.4s", duration: "3.8s" },
+  { size: 80, left: "85%", top: "70%", delay: "2.1s", duration: "4.5s" },
+  { size: 56, left: "50%", top: "40%", delay: "2.8s", duration: "3.2s" },
+  { size: 72, left: "38%", top: "82%", delay: "3.5s", duration: "4.0s" },
+];
+
 export default function HeroSection({ todayPayer, isTodayDone, doneByName }: HeroSectionProps) {
   return (
     <section className="relative overflow-hidden bg-cola-red text-white">
       {/* Animated fizzing background circles */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        {[...Array(6)].map((_, i) => (
+        {BUBBLES.map((bubble, i) => (
           <div
             key={i}
             className="absolute rounded-full bg-white/10"
             style={{
-              width: `${40 + Math.random() * 80}px`,
-              height: `${40 + Math.random() * 80}px`,
-              left: `${Math.random() * 100}%`,
-              top: `${Math.random() * 100}%`,
-              animationDelay: `${i * 0.7}s`,
-              animation: `bubble ${3 + i * 0.5}s ease-in-out infinite`,
+              width: `${bubble.size}px`,
+              height: `${bubble.size}px`,
+              left: bubble.left,
+              top: bubble.top,
+              animationDelay: bubble.delay,
+              animation: `bubble ${bubble.duration} ease-in-out infinite`,
             }}
           />
         ))}

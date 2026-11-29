@@ -2,8 +2,8 @@ import type { LogEntry, StreakData } from "@/lib/storage";
 import { formatDayLabel } from "@/lib/rotation";
 
 interface HistoryLogProps {
-  entries: LogEntry[];
-  streak: StreakData;
+  entries?: LogEntry[] | null;
+  streak?: StreakData | null;
 }
 
 const INITIALS: Record<string, string> = {
@@ -20,24 +20,33 @@ const COLORS: Record<string, string> = {
   Shahid: "bg-amber-500",
 };
 
+const DEFAULT_STREAK: StreakData = {
+  current: 0,
+  best: 0,
+  lastDate: "",
+};
+
 export default function HistoryLog({ entries, streak }: HistoryLogProps) {
+  const safeEntries = entries ?? [];
+  const safeStreak = streak ?? DEFAULT_STREAK;
+
   return (
     <section className="px-4 py-8 max-w-lg mx-auto">
       <div className="flex items-center justify-between mb-4">
         <h3 className="font-display text-2xl text-cola-red">History</h3>
 
         {/* Streak badge */}
-        {streak.current > 0 && (
+        {safeStreak.current > 0 && (
           <div className="flex items-center gap-1 bg-cola-red/10 rounded-full px-3 py-1">
             <span className="text-sm">🔥</span>
             <span className="text-cola-red font-bold text-sm">
-              {streak.current} day streak
+              {safeStreak.current} day streak
             </span>
           </div>
         )}
       </div>
 
-      {entries.length === 0 ? (
+      {safeEntries.length === 0 ? (
         <div className="text-center py-10 text-cola-gray-medium">
           <p className="text-4xl mb-2">📝</p>
           <p className="font-medium">No history yet.</p>
@@ -47,15 +56,15 @@ export default function HistoryLog({ entries, streak }: HistoryLogProps) {
         </div>
       ) : (
         <div className="space-y-2">
-          {entries.map((entry) => (
+          {safeEntries.map((entry) => (
             <div
               key={entry.date}
               className="flex items-center gap-3 bg-white rounded-xl p-3 shadow-sm"
             >
               <div
-                className={`w-8 h-8 rounded-full ${COLORS[entry.payer]} text-white flex items-center justify-center text-xs font-bold shrink-0`}
+                className={`w-8 h-8 rounded-full ${COLORS[entry.payer] || "bg-gray-500"} text-white flex items-center justify-center text-xs font-bold shrink-0`}
               >
-                {INITIALS[entry.payer]}
+                {INITIALS[entry.payer] || entry.payer?.slice(0, 2) || "?"}
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-sm text-cola-black">

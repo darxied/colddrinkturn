@@ -1,5 +1,5 @@
 interface RunningTotalsProps {
-  totals: { Amir: number; Shafee: number; Raushan: number; Shahid: number };
+  totals?: { Amir: number; Shafee: number; Raushan: number; Shahid: number } | null;
 }
 
 const COLORS: Record<string, string> = {
@@ -16,8 +16,16 @@ const INITIALS: Record<string, string> = {
   Shahid: "Sh",
 };
 
+const DEFAULT_TOTALS = {
+  Amir: 0,
+  Shafee: 0,
+  Raushan: 0,
+  Shahid: 0,
+};
+
 export default function RunningTotals({ totals }: RunningTotalsProps) {
-  const maxPaid = Math.max(...Object.values(totals), 1);
+  const safeTotals = totals ?? DEFAULT_TOTALS;
+  const maxPaid = Math.max(...Object.values(safeTotals), 1);
 
   return (
     <section className="px-4 py-8 max-w-lg mx-auto">
@@ -26,7 +34,7 @@ export default function RunningTotals({ totals }: RunningTotalsProps) {
       </h3>
 
       <div className="space-y-3">
-        {(Object.entries(totals) as [string, number][]).map(([name, amount]) => {
+        {(Object.entries(safeTotals) as [string, number][]).map(([name, amount]) => {
           const width = (amount / maxPaid) * 100;
           const drinks = amount / 22;
 
@@ -34,9 +42,9 @@ export default function RunningTotals({ totals }: RunningTotalsProps) {
             <div key={name} className="flex items-center gap-3">
               {/* Avatar */}
               <div
-                className={`w-10 h-10 rounded-full ${COLORS[name]} text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm`}
+                className={`w-10 h-10 rounded-full ${COLORS[name] || "bg-gray-500"} text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm`}
               >
-                {INITIALS[name]}
+                {INITIALS[name] || name.slice(0, 2)}
               </div>
 
               {/* Bar + info */}
@@ -51,7 +59,7 @@ export default function RunningTotals({ totals }: RunningTotalsProps) {
                 </div>
                 <div className="h-2 bg-cola-gray-light rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all duration-500 ${COLORS[name]}`}
+                    className={`h-full rounded-full transition-all duration-500 ${COLORS[name] || "bg-gray-500"}`}
                     style={{ width: `${Math.max(width, 4)}%` }}
                   />
                 </div>

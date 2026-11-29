@@ -10,13 +10,6 @@
 import { Redis } from "@upstash/redis";
 import { DRINK_PRICE, type Friend } from "./rotation";
 
-// ── Redis client ─────────────────────────────────────────
-
-const redis = new Redis({
-  url: process.env.KV_REST_API_URL!,
-  token: process.env.KV_REST_API_TOKEN!,
-});
-
 // ── Types ────────────────────────────────────────────────
 
 export interface LogEntry {
@@ -38,6 +31,54 @@ export interface StreakData {
   current: number;
   best: number;
   lastDate: string;
+}
+
+const DEFAULT_TOTALS: Totals = {
+  Amir: 0,
+  Shafee: 0,
+  Raushan: 0,
+  Shahid: 0,
+};
+
+const DEFAULT_STREAK: StreakData = {
+  current: 0,
+  best: 0,
+  lastDate: "",
+};
+
+// ── Redis client ─────────────────────────────────────────
+
+let redisInstance: Redis | null = null;
+let redisInitAttempted = false;
+
+export function getRedis(): Redis | null {
+  if (redisInstance) return redisInstance;
+
+  const url =
+    process.env.UPSTASH_REDIS_REST_URL ||
+    process.env.KV_REST_API_URL;
+
+  const token =
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    process.env.KV_REST_API_TOKEN;
+
+  if (!url || !token) {
+    if (!redisInitAttempted) {
+      console.warn(
+        "[Storage] Redis credentials not found. Please set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN (or KV_REST_API_URL and KV_REST_API_TOKEN)."
+      );
+      redisInitAttempted = true;
+    }
+    return null;
+  }
+
+  try {
+    redisInstance = new Redis({ url, token });
+    return redisInstance;
+  } catch (err) {
+    console.error("[Storage] Failed to initialize Redis client:", err);
+    return null;
+  }
 }
 
 // ── Helpers ──────────────────────────────────────────────
@@ -63,13 +104,28 @@ function rowToLog(row: Record<string, unknown>): LogEntry {
 // ── Log Entries ──────────────────────────────────────────
 
 export async function getLogEntry(date: string): Promise<LogEntry | null> {
-  const row = await redis.hgetall<Record<string, unknown>>(mkLogKey(date));
-  if (!row || Object.keys(row).length === 0) return null;
-  return rowToLog(row);
+  try {
+    const client = getRedis();
+    if (!client) return null;
+
+    const row = await client.hgetall<Record<string, unknown>>(mkLogKey(date));
+    if (!row || Object.keys(row).length === 0) return null;
+    return rowToLog(row);
+  } catch (err) {
+    console.error(`[Storage] getLogEntry error for ${date}:`, err);
+    return null;
+  }
 }
 
 export async function setLogEntry(entry: LogEntry): Promise<void> {
-  await redis.hset(mkLogKey(entry.date), {
+  const client = getRedis();
+  if (!client) {
+    throw new Error(
+      "Redis is not configured. Please set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN in your environment variables."
+    );
+  }
+
+  await client.hset(mkLogKey(entry.date), {
     date: entry.date,
     payer: entry.payer,
     done: entry.done ? 1 : 0,
@@ -79,45 +135,62 @@ export async function setLogEntry(entry: LogEntry): Promise<void> {
 }
 
 export async function getAllLogEntries(): Promise<LogEntry[]> {
-  const keys = await redis.keys("logs:*");
-  if (keys.length === 0) return [];
+  try {
+    const client = getRedis();
+    if (!client) return [];
 
-  const p = redis.pipeline();
-  keys.forEach((k) => p.hgetall(k));
-  const rows = (await p.exec()) as (Record<string, unknown> | null)[];
+    const keys = await client.keys("logs:*");
+    if (!keys || keys.length === 0) return [];
 
-  return rows
-    .filter(
-      (row): row is Record<string, unknown> =>
-        row !== null && Object.keys(row).length > 0,
-    )
-    .map(rowToLog)
-    .sort((a, b) => b.date.localeCompare(a.date)); // newest first
+    const p = client.pipeline();
+    keys.forEach((k) => p.hgetall(k));
+    const rows = (await p.exec()) as (Record<string, unknown> | null)[];
+
+    return rows
+      .filter(
+        (row): row is Record<string, unknown> =>
+          row !== null && typeof row === "object" && Object.keys(row).length > 0,
+      )
+      .map(rowToLog)
+      .sort((a, b) => b.date.localeCompare(a.date)); // newest first
+  } catch (err) {
+    console.error("[Storage] getAllLogEntries error:", err);
+    return [];
+  }
 }
 
 // ── Meta (Totals & Streaks) ──────────────────────────────
 
 async function readMeta<T>(key: string, fallback: T): Promise<T> {
-  const raw = await redis.get<T>(mkMetaKey(key));
+  try {
+    const client = getRedis();
+    if (!client) return fallback;
 
-  if (raw === null || raw === undefined) {
+    const raw = await client.get<T>(mkMetaKey(key));
+    if (raw === null || raw === undefined) {
+      return fallback;
+    }
+
+    return raw;
+  } catch (err) {
+    console.error(`[Storage] readMeta error for ${key}:`, err);
     return fallback;
   }
-
-  return raw;
 }
 
 export async function writeMeta(key: string, value: unknown): Promise<void> {
-  await redis.set(mkMetaKey(key), value);
+  const client = getRedis();
+  if (!client) {
+    throw new Error(
+      "Redis is not configured. Please set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN in your environment variables."
+    );
+  }
+
+  await client.set(mkMetaKey(key), value);
 }
 
 export async function getTotals(): Promise<Totals> {
-  return readMeta<Totals>("totals", {
-    Amir: 0,
-    Shafee: 0,
-    Raushan: 0,
-    Shahid: 0,
-  });
+  return readMeta<Totals>("totals", DEFAULT_TOTALS);
 }
 
 export async function addToTotal(friend: Friend): Promise<Totals> {
@@ -131,11 +204,7 @@ export async function addToTotal(friend: Friend): Promise<Totals> {
 // ── Streaks ──────────────────────────────────────────────
 
 export async function getStreak(): Promise<StreakData> {
-  return readMeta<StreakData>("streak", {
-    current: 0,
-    best: 0,
-    lastDate: "",
-  });
+  return readMeta<StreakData>("streak", DEFAULT_STREAK);
 }
 
 export async function updateStreak(date: string): Promise<StreakData> {

@@ -1,5 +1,13 @@
 import { getTodayIST, getTodayPayer, getUpcomingRotation } from "@/lib/rotation";
-import { getAllLogEntries, getTotals, getStreak, getLogEntry } from "@/lib/storage";
+import {
+  getAllLogEntries,
+  getTotals,
+  getStreak,
+  getLogEntry,
+  type LogEntry,
+  type Totals,
+  type StreakData,
+} from "@/lib/storage";
 import HeroSection from "@/components/HeroSection";
 import WeeklyCalendar from "@/components/WeeklyCalendar";
 import RunningTotals from "@/components/RunningTotals";
@@ -12,13 +20,38 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const today = getTodayIST();
   const todayPayer = getTodayPayer();
-  const todayLog = await getLogEntry(today);
-  const isTodayDone = todayLog?.done ?? false;
-
   const upcoming = getUpcomingRotation(today, 7);
-  const entries = await getAllLogEntries();
-  const totals = await getTotals();
-  const streak = await getStreak();
+
+  let todayLog: LogEntry | null = null;
+  let isTodayDone = false;
+  let entries: LogEntry[] = [];
+  let totals: Totals = { Amir: 0, Shafee: 0, Raushan: 0, Shahid: 0 };
+  let streak: StreakData = { current: 0, best: 0, lastDate: "" };
+
+  try {
+    todayLog = await getLogEntry(today);
+    isTodayDone = todayLog?.done ?? false;
+  } catch (err) {
+    console.error("[HomePage] Error getting today log entry:", err);
+  }
+
+  try {
+    entries = await getAllLogEntries();
+  } catch (err) {
+    console.error("[HomePage] Error getting log entries:", err);
+  }
+
+  try {
+    totals = await getTotals();
+  } catch (err) {
+    console.error("[HomePage] Error getting totals:", err);
+  }
+
+  try {
+    streak = await getStreak();
+  } catch (err) {
+    console.error("[HomePage] Error getting streak:", err);
+  }
 
   return (
     <main className="min-h-screen bg-cola-cream pb-20">
